@@ -1,0 +1,1298 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>No Man's Land — A World War FPS</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: #0a0804;
+    font-family: 'Georgia', serif;
+    overflow: hidden;
+    width: 100vw; height: 100vh;
+    display: flex; align-items: center; justify-content: center;
+  }
+
+  /* ── SCREENS ── */
+  .screen {
+    position: absolute; inset: 0;
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    z-index: 100;
+  }
+  .screen.hidden { display: none; }
+
+  /* Menu */
+  #menuScreen {
+    background: radial-gradient(ellipse at center, #1a1208 0%, #0a0804 70%);
+  }
+  #menuScreen::before {
+    content: '';
+    position: absolute; inset: 0;
+    background: repeating-linear-gradient(
+      0deg, transparent, transparent 2px, rgba(0,0,0,0.15) 2px, rgba(0,0,0,0.15) 4px
+    );
+    pointer-events: none;
+  }
+  .game-title {
+    font-size: 64px;
+    color: #c8a96e;
+    text-shadow: 0 0 40px rgba(200,169,110,0.4), 3px 3px 0 #4a3510;
+    letter-spacing: 8px;
+    text-transform: uppercase;
+    margin-bottom: 8px;
+    animation: titlePulse 3s ease-in-out infinite;
+  }
+  .game-subtitle {
+    font-size: 18px;
+    color: #8a7050;
+    letter-spacing: 6px;
+    text-transform: uppercase;
+    margin-bottom: 60px;
+  }
+  @keyframes titlePulse {
+    0%,100% { text-shadow: 0 0 40px rgba(200,169,110,0.4), 3px 3px 0 #4a3510; }
+    50% { text-shadow: 0 0 70px rgba(200,169,110,0.7), 3px 3px 0 #4a3510; }
+  }
+  .btn {
+    padding: 14px 48px;
+    font-size: 18px;
+    font-family: 'Georgia', serif;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    cursor: pointer;
+    border: 2px solid #c8a96e;
+    background: transparent;
+    color: #c8a96e;
+    transition: all 0.2s;
+    margin: 6px;
+  }
+  .btn:hover {
+    background: #c8a96e;
+    color: #0a0804;
+    box-shadow: 0 0 20px rgba(200,169,110,0.5);
+  }
+  .controls-hint {
+    position: absolute; bottom: 30px;
+    color: #5a4830;
+    font-size: 13px;
+    letter-spacing: 2px;
+    text-align: center;
+    line-height: 1.8;
+  }
+
+  /* HUD */
+  #hud {
+    position: absolute; inset: 0;
+    pointer-events: none;
+    z-index: 10;
+  }
+  #hud.hidden { display: none; }
+  .hud-bottom {
+    position: absolute; bottom: 0; left: 0; right: 0;
+    display: flex; justify-content: space-between; align-items: flex-end;
+    padding: 0 30px 20px;
+  }
+  .hud-health-wrap {
+    display: flex; flex-direction: column; gap: 4px;
+  }
+  .hud-label {
+    font-size: 11px; letter-spacing: 3px; color: #8a7050; text-transform: uppercase;
+  }
+  .hud-health-bar {
+    width: 200px; height: 10px;
+    background: rgba(0,0,0,0.5);
+    border: 1px solid #5a4030;
+    position: relative;
+  }
+  #healthFill {
+    height: 100%;
+    background: linear-gradient(90deg, #8b2020, #c84040);
+    transition: width 0.3s;
+  }
+  .hud-ammo {
+    font-size: 36px; color: #c8a96e;
+    text-shadow: 0 0 10px rgba(200,169,110,0.5);
+    font-family: 'Courier New', monospace;
+    letter-spacing: 2px;
+  }
+  .hud-ammo small { font-size: 18px; color: #8a7050; }
+  .hud-level-info {
+    position: absolute; top: 20px; left: 50%;
+    transform: translateX(-50%);
+    font-size: 12px; letter-spacing: 4px; color: #8a7050;
+    text-transform: uppercase;
+  }
+  #enemyCounter {
+    position: absolute; top: 20px; right: 30px;
+    font-size: 13px; letter-spacing: 2px; color: #c84040;
+    font-family: 'Courier New', monospace;
+  }
+  #reloadMsg {
+    position: absolute; bottom: 80px; left: 50%;
+    transform: translateX(-50%);
+    font-size: 14px; letter-spacing: 4px; color: #c8a96e;
+    text-transform: uppercase;
+    opacity: 0; transition: opacity 0.2s;
+  }
+  #reloadMsg.show { opacity: 1; }
+  #hitFlash {
+    position: absolute; inset: 0;
+    background: rgba(200, 40, 40, 0.35);
+    opacity: 0; pointer-events: none;
+    transition: opacity 0.1s;
+  }
+  #hitFlash.flash { opacity: 1; }
+
+  /* Crosshair */
+  #crosshair {
+    position: absolute; top: 50%; left: 50%;
+    transform: translate(-50%, -50%);
+    pointer-events: none;
+    width: 20px; height: 20px;
+  }
+  #crosshair::before, #crosshair::after {
+    content: ''; position: absolute;
+    background: rgba(255,255,255,0.7);
+  }
+  #crosshair::before { width: 2px; height: 20px; left: 9px; top: 0; }
+  #crosshair::after  { width: 20px; height: 2px; top: 9px; left: 0; }
+
+  /* Overlay screens */
+  #deathScreen, #victoryScreen, #levelScreen {
+    background: rgba(0,0,0,0.85);
+  }
+  #deathScreen h2 { font-size: 52px; color: #c84040; letter-spacing: 6px; margin-bottom: 20px; }
+  #victoryScreen h2 { font-size: 52px; color: #c8a96e; letter-spacing: 6px; margin-bottom: 20px; }
+  #levelScreen h2 { font-size: 42px; color: #c8a96e; letter-spacing: 4px; margin-bottom: 10px; }
+  .overlay-sub { font-size: 16px; color: #8a7050; letter-spacing: 3px; margin-bottom: 40px; }
+  .level-desc { font-size: 14px; color: #7a6848; letter-spacing: 2px; margin-bottom: 30px; max-width: 400px; text-align: center; line-height: 1.8; }
+
+  /* Weapon sprite */
+  #weaponSprite {
+    position: absolute; bottom: 0; left: 50%;
+    transform: translateX(-25%);
+    pointer-events: none;
+    z-index: 5;
+  }
+  canvas#gameCanvas {
+    display: block;
+    image-rendering: pixelated;
+  }
+</style>
+</head>
+<body>
+
+<!-- GAME CANVAS -->
+<canvas id="gameCanvas"></canvas>
+
+<!-- WEAPON SPRITE (SVG rifle) -->
+<div id="weaponSprite">
+<svg width="320" height="180" viewBox="0 0 320 180" xmlns="http://www.w3.org/2000/svg" id="rifleSVG">
+  <!-- Stock -->
+  <rect x="200" y="80" width="100" height="22" rx="4" fill="#5a3a1a"/>
+  <rect x="220" y="90" width="80" height="8" rx="2" fill="#3d2510"/>
+  <!-- Body -->
+  <rect x="80" y="72" width="130" height="28" rx="3" fill="#4a3010"/>
+  <rect x="82" y="74" width="126" height="8" rx="2" fill="#6a4820"/>
+  <!-- Barrel -->
+  <rect x="10" y="78" width="80" height="12" rx="2" fill="#3a2800"/>
+  <rect x="10" y="78" width="80" height="4" rx="1" fill="#5a4020"/>
+  <!-- Bolt -->
+  <rect x="170" y="68" width="18" height="10" rx="2" fill="#8a6030"/>
+  <circle cx="188" cy="73" r="5" fill="#6a4820"/>
+  <!-- Trigger guard -->
+  <path d="M130 100 Q145 118 160 100" stroke="#3d2510" stroke-width="4" fill="none"/>
+  <!-- Sight -->
+  <rect x="60" y="74" width="6" height="6" rx="1" fill="#2a1a08"/>
+  <rect x="140" y="70" width="8" height="4" rx="1" fill="#2a1a08"/>
+  <!-- Magazine hint -->
+  <rect x="125" y="98" width="20" height="14" rx="2" fill="#3a2808"/>
+</svg>
+</div>
+
+<!-- HUD -->
+<div id="hud" class="hidden">
+  <div id="hitFlash"></div>
+  <div id="crosshair"></div>
+  <div class="hud-level-info" id="levelInfo">Level 1 — Tutorial</div>
+  <div id="enemyCounter">ENEMIES: 0</div>
+  <div class="hud-bottom">
+    <div class="hud-health-wrap">
+      <div class="hud-label">Health</div>
+      <div class="hud-health-bar"><div id="healthFill" style="width:100%"></div></div>
+    </div>
+    <div class="hud-ammo">
+      <span id="ammoCount">5</span><small> / <span id="ammoReserve">30</span></small>
+    </div>
+  </div>
+  <div id="reloadMsg">— Reloading —</div>
+</div>
+
+<!-- MENU SCREEN -->
+<div id="menuScreen" class="screen">
+  <div class="game-title">No Man's Land</div>
+  <div class="game-subtitle">A Great War Experience</div>
+  <button class="btn" onclick="startGame()">Begin Campaign</button>
+  <div class="controls-hint">
+    WASD · Move &nbsp;|&nbsp; MOUSE · Aim &nbsp;|&nbsp; CLICK · Fire &nbsp;|&nbsp; R · Reload<br>
+    ESC · Pause &nbsp;|&nbsp; Click canvas to lock mouse
+  </div>
+</div>
+
+<!-- LEVEL TRANSITION -->
+<div id="levelScreen" class="screen hidden">
+  <h2 id="levelTitle">LEVEL 1</h2>
+  <div class="level-desc" id="levelDesc"></div>
+  <button class="btn" id="levelBtn" onclick="resumeFromLevel()">Advance</button>
+</div>
+
+<!-- DEATH SCREEN -->
+<div id="deathScreen" class="screen hidden">
+  <h2>YOU FELL</h2>
+  <div class="overlay-sub">The battlefield claims another soul.</div>
+  <button class="btn" onclick="restartLevel()">Try Again</button>
+  <button class="btn" onclick="showMenu()">Main Menu</button>
+</div>
+
+<!-- VICTORY SCREEN -->
+<div id="victoryScreen" class="screen hidden">
+  <h2>VICTORY</h2>
+  <div class="overlay-sub">The war is over. You survived.</div>
+  <button class="btn" onclick="showMenu()">Main Menu</button>
+</div>
+
+<script>
+"use strict";
+
+// ─────────────────────────────────────────────
+//  CANVAS & CONTEXT
+// ─────────────────────────────────────────────
+const canvas = document.getElementById('gameCanvas');
+const ctx    = canvas.getContext('2d');
+
+function resizeCanvas() {
+  canvas.width  = window.innerWidth;
+  canvas.height = window.innerHeight;
+}
+resizeCanvas();
+window.addEventListener('resize', resizeCanvas);
+
+// ─────────────────────────────────────────────
+//  AUDIO (Web Audio procedural)
+// ─────────────────────────────────────────────
+let audioCtx = null;
+
+function getAudio() {
+  if (!audioCtx) {
+    try { audioCtx = new (window.AudioContext || window.webkitAudioContext)(); }
+    catch(e) { return null; }
+  }
+  return audioCtx;
+}
+
+function playShot() {
+  const ac = getAudio(); if (!ac) return;
+  const buf = ac.createBuffer(1, ac.sampleRate * 0.18, ac.sampleRate);
+  const d   = buf.getChannelData(0);
+  for (let i = 0; i < d.length; i++) {
+    const t = i / ac.sampleRate;
+    d[i] = (Math.random() * 2 - 1) * Math.exp(-t * 30) * 0.8;
+  }
+  const src = ac.createBufferSource(); src.buffer = buf;
+  const gain = ac.createGain(); gain.gain.value = 0.6;
+  const filt = ac.createBiquadFilter(); filt.type = 'lowpass'; filt.frequency.value = 1800;
+  src.connect(filt); filt.connect(gain); gain.connect(ac.destination);
+  src.start();
+}
+
+function playReload() {
+  const ac = getAudio(); if (!ac) return;
+  // Click 1
+  const click = (delay, freq) => {
+    const osc = ac.createOscillator();
+    const g   = ac.createGain();
+    osc.frequency.value = freq;
+    g.gain.setValueAtTime(0.3, ac.currentTime + delay);
+    g.gain.exponentialRampToValueAtTime(0.001, ac.currentTime + delay + 0.08);
+    osc.connect(g); g.connect(ac.destination);
+    osc.start(ac.currentTime + delay); osc.stop(ac.currentTime + delay + 0.1);
+  };
+  click(0,    300);
+  click(0.25, 250);
+  click(0.5,  350);
+}
+
+function playHurt() {
+  const ac = getAudio(); if (!ac) return;
+  const buf = ac.createBuffer(1, ac.sampleRate * 0.1, ac.sampleRate);
+  const d   = buf.getChannelData(0);
+  for (let i = 0; i < d.length; i++) {
+    d[i] = (Math.random() * 2 - 1) * Math.exp(-(i / ac.sampleRate) * 40) * 0.5;
+  }
+  const src  = ac.createBufferSource(); src.buffer = buf;
+  const gain = ac.createGain(); gain.gain.value = 0.7;
+  src.connect(gain); gain.connect(ac.destination); src.start();
+}
+
+function playDie() {
+  const ac = getAudio(); if (!ac) return;
+  const osc = ac.createOscillator();
+  const g   = ac.createGain();
+  osc.type = 'sawtooth'; osc.frequency.setValueAtTime(200, ac.currentTime);
+  osc.frequency.exponentialRampToValueAtTime(50, ac.currentTime + 0.6);
+  g.gain.setValueAtTime(0.4, ac.currentTime);
+  g.gain.exponentialRampToValueAtTime(0.001, ac.currentTime + 0.6);
+  osc.connect(g); g.connect(ac.destination);
+  osc.start(); osc.stop(ac.currentTime + 0.6);
+}
+
+// ─────────────────────────────────────────────
+//  RAYCASTER CONSTANTS
+// ─────────────────────────────────────────────
+const TILE    = 64;
+const FOV     = Math.PI / 3;          // 60°
+const HALF_FOV = FOV / 2;
+const MAX_DEPTH = 20;                 // max ray distance in tiles
+
+// ─────────────────────────────────────────────
+//  LEVEL DEFINITIONS
+// ─────────────────────────────────────────────
+// Map legend:
+//  1 = solid stone wall
+//  2 = wooden crate / sandbag
+//  3 = barbed wire (passable, slows)
+//  0 = empty
+
+const LEVELS = [
+  // ── LEVEL 1: Tutorial ──────────────────────
+  {
+    name: "Level 1",
+    title: "INTO THE TRENCHES",
+    desc: "Move with WASD, aim with your mouse, and fire with LEFT CLICK.\nReach the end of the corridor and eliminate the lone sentry.\nPress R to reload when low on ammo.",
+    map: [
+      [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+      [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
+      [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
+      [1,1,1,0,0,1,1,0,0,1,1,0,0,1,1,1],
+      [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
+      [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
+      [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+    ],
+    spawn: { x: 1.5, y: 1.5, angle: 0 },
+    enemies: [
+      { x: 14.5, y: 1.5, health: 40, damage: 8,  speed: 0.6, fireRate: 2.5, type: 'grunt' },
+    ],
+    ammo: 8, reserve: 24,
+    enemiesRequired: 1,
+    fogColor: '#6b5a3a',
+    ceilColor: '#2a2018',
+    floorColor: '#1a1408',
+  },
+
+  // ── LEVEL 2: Trench Combat ─────────────────
+  {
+    name: "Level 2",
+    title: "TRENCH WARFARE",
+    desc: "Navigate the winding trench system.\nEnemies use cover — flank them.\nWatch your flanks; they can surround you.",
+    map: [
+      [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+      [1,0,0,0,1,0,0,0,0,0,0,1,0,0,0,0,0,1],
+      [1,0,1,0,1,0,1,1,1,0,0,1,0,1,1,0,0,1],
+      [1,0,1,0,0,0,0,0,1,0,0,0,0,1,0,0,0,1],
+      [1,0,1,1,1,1,0,0,1,1,1,1,0,1,0,1,0,1],
+      [1,0,0,0,0,1,0,0,0,0,0,1,0,0,0,1,0,1],
+      [1,1,0,1,0,1,0,1,1,1,0,1,0,1,0,1,0,1],
+      [1,0,0,1,0,0,0,1,0,0,0,0,0,1,0,0,0,1],
+      [1,0,1,1,1,1,1,1,0,1,1,1,1,1,1,1,0,1],
+      [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
+      [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+    ],
+    spawn: { x: 1.5, y: 1.5, angle: 0 },
+    enemies: [
+      { x: 16.5, y: 1.5, health: 50, damage: 10, speed: 0.7, fireRate: 2.0, type: 'grunt' },
+      { x: 8.5,  y: 5.5, health: 50, damage: 10, speed: 0.8, fireRate: 2.2, type: 'grunt' },
+      { x: 15.5, y: 9.5, health: 60, damage: 12, speed: 0.7, fireRate: 1.8, type: 'grunt' },
+    ],
+    ammo: 8, reserve: 32,
+    enemiesRequired: 3,
+    fogColor: '#4a4030',
+    ceilColor: '#201a10',
+    floorColor: '#120e08',
+  },
+
+  // ── LEVEL 3: Open Battlefield ──────────────
+  {
+    name: "Level 3",
+    title: "NO MAN'S LAND",
+    desc: "An open battlefield — nowhere to hide.\nMultiple enemies advance toward your position.\nUse your ammo wisely; every shot counts.",
+    map: [
+      [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+      [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
+      [1,0,0,2,0,0,0,0,2,0,0,0,2,0,0,0,0,0,0,1],
+      [1,0,0,2,0,0,0,0,2,0,0,0,2,0,0,0,0,0,0,1],
+      [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
+      [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
+      [1,0,2,0,0,0,2,0,0,0,2,0,0,0,2,0,0,0,0,1],
+      [1,0,2,0,0,0,2,0,0,0,2,0,0,0,2,0,0,0,0,1],
+      [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
+      [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
+      [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+    ],
+    spawn: { x: 1.5, y: 1.5, angle: 0 },
+    enemies: [
+      { x: 17.5, y: 1.5, health: 55, damage: 12, speed: 0.9, fireRate: 1.8, type: 'grunt' },
+      { x: 17.5, y: 5.5, health: 55, damage: 12, speed: 0.9, fireRate: 1.8, type: 'grunt' },
+      { x: 17.5, y: 8.5, health: 55, damage: 12, speed: 0.9, fireRate: 1.8, type: 'grunt' },
+      { x: 12.5, y: 1.5, health: 60, damage: 14, speed: 1.0, fireRate: 1.6, type: 'grunt' },
+      { x: 12.5, y: 8.5, health: 60, damage: 14, speed: 1.0, fireRate: 1.6, type: 'grunt' },
+    ],
+    ammo: 8, reserve: 40,
+    enemiesRequired: 5,
+    fogColor: '#5a5040',
+    ceilColor: '#252018',
+    floorColor: '#141008',
+  },
+
+  // ── LEVEL 4: Bunker ────────────────────────
+  {
+    name: "Level 4",
+    title: "BUNKER ASSAULT",
+    desc: "Close-quarters combat inside the enemy bunker.\nTight corridors amplify every mistake.\nEliminate all opposition and seize the position.",
+    map: [
+      [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+      [1,0,0,0,1,0,0,1,0,0,1,0,0,0,0,1],
+      [1,0,1,0,1,0,0,1,0,0,1,0,1,1,0,1],
+      [1,0,1,0,0,0,0,0,0,0,0,0,1,0,0,1],
+      [1,0,1,1,1,1,0,1,1,1,1,1,1,0,1,1],
+      [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
+      [1,1,1,0,1,1,1,0,1,1,1,0,1,1,1,1],
+      [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
+      [1,0,1,1,1,0,1,1,1,0,1,1,1,0,0,1],
+      [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
+      [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+    ],
+    spawn: { x: 1.5, y: 1.5, angle: 0 },
+    enemies: [
+      { x: 14.5, y: 1.5, health: 65, damage: 15, speed: 0.8, fireRate: 1.5, type: 'heavy' },
+      { x: 14.5, y: 3.5, health: 65, damage: 15, speed: 0.8, fireRate: 1.5, type: 'heavy' },
+      { x: 7.5,  y: 5.5, health: 70, damage: 14, speed: 1.0, fireRate: 1.4, type: 'heavy' },
+      { x: 14.5, y: 7.5, health: 65, damage: 15, speed: 0.8, fireRate: 1.6, type: 'heavy' },
+    ],
+    ammo: 8, reserve: 36,
+    enemiesRequired: 4,
+    fogColor: '#302820',
+    ceilColor: '#181410',
+    floorColor: '#100c08',
+  },
+
+  // ── LEVEL 5: Final Wave ────────────────────
+  {
+    name: "Level 5",
+    title: "THE FINAL PUSH",
+    desc: "The enemy sends everything they have.\nA hardened commander leads the assault.\nThis is the last stand — hold the line.",
+    map: [
+      [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+      [1,0,0,0,0,2,0,0,0,0,0,0,0,0,2,0,0,0,0,1],
+      [1,0,1,1,0,2,0,1,1,0,0,1,1,0,2,0,1,1,0,1],
+      [1,0,1,0,0,0,0,1,0,0,0,1,0,0,0,0,0,1,0,1],
+      [1,0,0,0,2,0,0,0,0,2,2,0,0,0,2,0,0,0,0,1],
+      [1,0,0,0,2,0,0,0,0,2,2,0,0,0,2,0,0,0,0,1],
+      [1,0,1,0,0,0,0,1,0,0,0,1,0,0,0,0,0,1,0,1],
+      [1,0,1,1,0,2,0,1,1,0,0,1,1,0,2,0,1,1,0,1],
+      [1,0,0,0,0,2,0,0,0,0,0,0,0,0,2,0,0,0,0,1],
+      [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+    ],
+    spawn: { x: 1.5, y: 4.5, angle: 0 },
+    enemies: [
+      { x: 18.5, y: 1.5, health: 70,  damage: 14, speed: 1.0, fireRate: 1.5, type: 'grunt' },
+      { x: 18.5, y: 4.5, health: 70,  damage: 14, speed: 1.0, fireRate: 1.5, type: 'grunt' },
+      { x: 18.5, y: 7.5, health: 70,  damage: 14, speed: 1.0, fireRate: 1.5, type: 'grunt' },
+      { x: 13.5, y: 1.5, health: 75,  damage: 16, speed: 1.1, fireRate: 1.3, type: 'heavy' },
+      { x: 13.5, y: 7.5, health: 75,  damage: 16, speed: 1.1, fireRate: 1.3, type: 'heavy' },
+      { x: 16.5, y: 4.5, health: 200, damage: 20, speed: 0.7, fireRate: 1.0, type: 'boss'  },
+    ],
+    ammo: 8, reserve: 56,
+    enemiesRequired: 6,
+    fogColor: '#3a3020',
+    ceilColor: '#1c1810',
+    floorColor: '#120e08',
+  },
+];
+
+// ─────────────────────────────────────────────
+//  GAME STATE
+// ─────────────────────────────────────────────
+let state = 'menu';   // menu | playing | dead | victory | levelscreen
+let currentLevel = 0;
+let animFrame = null;
+let lastTime = 0;
+
+// Player
+const player = {
+  x: 1.5, y: 1.5,
+  angle: 0,
+  health: 100,
+  ammo: 8,
+  reserve: 24,
+  reloading: false,
+  reloadTimer: 0,
+  shootTimer: 0,
+  bobTimer: 0,
+  moveSpeed: 2.8,
+  rotSpeed: 2.0,
+};
+
+// Enemies
+let enemies = [];
+
+// Input
+const keys  = {};
+let mouseX  = 0;
+let mouseLocked = false;
+
+// Weapon animation
+let shootAnim = 0;   // 0..1 recoil
+let bobOffset = 0;
+
+// ─────────────────────────────────────────────
+//  INPUT HANDLERS
+// ─────────────────────────────────────────────
+document.addEventListener('keydown', e => {
+  keys[e.code] = true;
+  if (e.code === 'KeyR' && state === 'playing') triggerReload();
+  if (e.code === 'Escape') {
+    if (state === 'playing') pauseGame();
+  }
+  e.preventDefault && (e.key === ' ') && e.preventDefault();
+});
+document.addEventListener('keyup', e => { keys[e.code] = false; });
+
+document.addEventListener('mousemove', e => {
+  if (!mouseLocked) return;
+  player.angle += e.movementX * 0.0022;
+});
+
+document.addEventListener('mousedown', e => {
+  if (e.button === 0 && state === 'playing') tryShoot();
+});
+
+canvas.addEventListener('click', () => {
+  if (state === 'playing') canvas.requestPointerLock();
+});
+
+document.addEventListener('pointerlockchange', () => {
+  mouseLocked = !!document.pointerLockElement;
+});
+
+// ─────────────────────────────────────────────
+//  SCREEN HELPERS
+// ─────────────────────────────────────────────
+function showScreen(id) {
+  ['menuScreen','levelScreen','deathScreen','victoryScreen'].forEach(s => {
+    document.getElementById(s).classList.add('hidden');
+  });
+  if (id) document.getElementById(id).classList.remove('hidden');
+}
+
+function showMenu() {
+  state = 'menu';
+  document.exitPointerLock();
+  document.getElementById('hud').classList.add('hidden');
+  document.getElementById('weaponSprite').style.display = 'flex';
+  showScreen('menuScreen');
+  if (animFrame) { cancelAnimationFrame(animFrame); animFrame = null; }
+  // Draw static background
+  drawStatic();
+}
+
+function drawStatic() {
+  ctx.fillStyle = '#0a0804';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+}
+
+function pauseGame() {
+  // Simple pause toggle via menu overlay
+  state = 'menu';
+  document.exitPointerLock();
+  showScreen('menuScreen');
+  document.getElementById('menuScreen').querySelector('.game-title').textContent = 'PAUSED';
+  document.getElementById('menuScreen').querySelector('.btn').textContent = 'Resume';
+  document.getElementById('menuScreen').querySelector('.btn').onclick = resumeGame;
+  if (animFrame) { cancelAnimationFrame(animFrame); animFrame = null; }
+}
+
+function resumeGame() {
+  document.getElementById('menuScreen').querySelector('.game-title').textContent = 'No Man\'s Land';
+  document.getElementById('menuScreen').querySelector('.btn').textContent = 'Begin Campaign';
+  document.getElementById('menuScreen').querySelector('.btn').onclick = startGame;
+  state = 'playing';
+  showScreen(null);
+  canvas.requestPointerLock();
+  lastTime = performance.now();
+  animFrame = requestAnimationFrame(gameLoop);
+}
+
+// ─────────────────────────────────────────────
+//  GAME INIT
+// ─────────────────────────────────────────────
+function startGame() {
+  currentLevel = 0;
+  showLevelScreen(currentLevel);
+}
+
+function loadLevel(idx) {
+  const lvl = LEVELS[idx];
+  player.x     = lvl.spawn.x;
+  player.y     = lvl.spawn.y;
+  player.angle = lvl.spawn.angle;
+  player.health   = 100;
+  player.ammo     = lvl.ammo;
+  player.reserve  = lvl.reserve;
+  player.reloading = false;
+  player.reloadTimer = 0;
+  player.shootTimer  = 0;
+
+  enemies = lvl.enemies.map(e => ({
+    x: e.x, y: e.y,
+    health: e.health, maxHealth: e.health,
+    damage: e.damage,
+    speed: e.speed,
+    fireRate: e.fireRate,
+    type: e.type,
+    fireTimer: Math.random() * e.fireRate,
+    alive: true,
+    alertTimer: 0,
+    state: 'idle',   // idle | chase | shoot
+  }));
+
+  updateHUD();
+  document.getElementById('levelInfo').textContent = lvl.name + ' — ' + lvl.title;
+}
+
+function showLevelScreen(idx) {
+  const lvl = LEVELS[idx];
+  document.getElementById('levelTitle').textContent = lvl.title;
+  document.getElementById('levelDesc').textContent  = lvl.desc;
+  document.getElementById('levelBtn').textContent   = idx === 0 ? 'Begin' : 'Advance';
+  state = 'levelscreen';
+  document.getElementById('hud').classList.add('hidden');
+  showScreen('levelScreen');
+}
+
+function resumeFromLevel() {
+  loadLevel(currentLevel);
+  showScreen(null);
+  document.getElementById('hud').classList.remove('hidden');
+  state = 'playing';
+  canvas.requestPointerLock();
+  lastTime = performance.now();
+  if (animFrame) cancelAnimationFrame(animFrame);
+  animFrame = requestAnimationFrame(gameLoop);
+}
+
+function restartLevel() {
+  showLevelScreen(currentLevel);
+}
+
+// ─────────────────────────────────────────────
+//  HUD UPDATE
+// ─────────────────────────────────────────────
+function updateHUD() {
+  document.getElementById('healthFill').style.width = Math.max(0, player.health) + '%';
+  document.getElementById('ammoCount').textContent   = player.ammo;
+  document.getElementById('ammoReserve').textContent = player.reserve;
+  const alive = enemies.filter(e => e.alive).length;
+  document.getElementById('enemyCounter').textContent = 'ENEMIES: ' + alive;
+}
+
+// ─────────────────────────────────────────────
+//  SHOOTING & RELOAD
+// ─────────────────────────────────────────────
+function tryShoot() {
+  if (player.reloading)   return;
+  if (player.shootTimer > 0) return;
+  if (player.ammo <= 0) { triggerReload(); return; }
+
+  player.ammo--;
+  player.shootTimer = 0.35;
+  shootAnim = 1;
+  playShot();
+  updateHUD();
+
+  // Hit detection via ray against enemies
+  hitEnemy();
+}
+
+function hitEnemy() {
+  const lvl = LEVELS[currentLevel];
+  const map = lvl.map;
+  let bestDist = Infinity;
+  let bestEnemy = null;
+
+  for (const en of enemies) {
+    if (!en.alive) continue;
+    // Angle to enemy
+    const dx = en.x - player.x;
+    const dy = en.y - player.y;
+    const dist = Math.sqrt(dx*dx + dy*dy);
+    const angleToEnemy = Math.atan2(dy, dx);
+    let diff = angleToEnemy - player.angle;
+    // Normalise
+    while (diff >  Math.PI) diff -= 2*Math.PI;
+    while (diff < -Math.PI) diff += 2*Math.PI;
+
+    const halfW = Math.atan2(0.5, dist); // enemy angular half-width
+    if (Math.abs(diff) > halfW + 0.12) continue;  // not in aim
+
+    // Check line-of-sight not blocked by wall
+    if (!hasLOS(player.x, player.y, en.x, en.y, map)) continue;
+
+    if (dist < bestDist) { bestDist = dist; bestEnemy = en; }
+  }
+
+  if (bestEnemy) {
+    // Damage falloff
+    const dmg = Math.max(12, 35 - bestDist * 1.5);
+    bestEnemy.health -= dmg;
+    if (bestEnemy.health <= 0) {
+      bestEnemy.alive = false;
+      checkLevelComplete();
+    }
+    updateHUD();
+  }
+}
+
+// Quick LOS check (DDA-lite)
+function hasLOS(x0, y0, x1, y1, map) {
+  const steps = Math.ceil(Math.sqrt((x1-x0)**2+(y1-y0)**2) / 0.1);
+  for (let i = 1; i < steps; i++) {
+    const t  = i / steps;
+    const cx = x0 + (x1-x0)*t;
+    const cy = y0 + (y1-y0)*t;
+    const mx = Math.floor(cx);
+    const my = Math.floor(cy);
+    if (my < 0 || my >= map.length || mx < 0 || mx >= map[0].length) return false;
+    const cell = map[my][mx];
+    if (cell === 1 || cell === 2) return false;
+  }
+  return true;
+}
+
+function triggerReload() {
+  if (player.reloading) return;
+  if (player.ammo >= 8) return;
+  if (player.reserve <= 0) return;
+  player.reloading = true;
+  player.reloadTimer = 2.2;
+  playReload();
+  const rm = document.getElementById('reloadMsg');
+  rm.classList.add('show');
+}
+
+function finishReload() {
+  const needed = 8 - player.ammo;
+  const take   = Math.min(needed, player.reserve);
+  player.ammo    += take;
+  player.reserve -= take;
+  player.reloading = false;
+  document.getElementById('reloadMsg').classList.remove('show');
+  updateHUD();
+}
+
+// ─────────────────────────────────────────────
+//  ENEMY AI
+// ─────────────────────────────────────────────
+function updateEnemies(dt) {
+  const lvl = LEVELS[currentLevel];
+  const map = lvl.map;
+
+  for (const en of enemies) {
+    if (!en.alive) continue;
+
+    const dx   = player.x - en.x;
+    const dy   = player.y - en.y;
+    const dist = Math.sqrt(dx*dx + dy*dy);
+    const los  = hasLOS(en.x, en.y, player.x, player.y, map);
+
+    // State machine
+    if (dist < 12 && los) {
+      en.state = dist < 2.5 ? 'shoot' : 'chase';
+    } else if (dist < 8) {
+      en.state = 'chase';
+    } else {
+      en.state = 'idle';
+    }
+
+    // Movement (chase)
+    if (en.state === 'chase') {
+      const moveLen = en.speed * dt;
+      const nx = en.x + (dx / dist) * moveLen;
+      const ny = en.y + (dy / dist) * moveLen;
+      if (!isWall(nx, en.y, map)) en.x = nx;
+      if (!isWall(en.x, ny, map)) en.y = ny;
+    }
+
+    // Shooting
+    en.fireTimer -= dt;
+    if (en.state !== 'idle' && en.fireTimer <= 0 && los) {
+      en.fireTimer = en.fireRate + Math.random() * 0.5;
+      // Deal damage to player
+      const spread = (Math.random() - 0.5) * 0.3 * dist; // inaccuracy at range
+      if (spread < 0.4) {  // hit check
+        player.health -= en.damage;
+        playHurt();
+        flashHit();
+        updateHUD();
+        if (player.health <= 0) { playerDied(); return; }
+      }
+    }
+  }
+}
+
+function isWall(x, y, map) {
+  const mx = Math.floor(x);
+  const my = Math.floor(y);
+  if (my < 0 || my >= map.length || mx < 0 || mx >= map[0].length) return true;
+  return map[my][mx] === 1 || map[my][mx] === 2;
+}
+
+function flashHit() {
+  const el = document.getElementById('hitFlash');
+  el.classList.add('flash');
+  setTimeout(() => el.classList.remove('flash'), 120);
+}
+
+// ─────────────────────────────────────────────
+//  PLAYER MOVEMENT
+// ─────────────────────────────────────────────
+function updatePlayer(dt) {
+  const lvl = LEVELS[currentLevel];
+  const map = lvl.map;
+  const speed = player.moveSpeed * dt;
+
+  let moved = false;
+
+  if (keys['KeyW'] || keys['ArrowUp']) {
+    const nx = player.x + Math.cos(player.angle) * speed;
+    const ny = player.y + Math.sin(player.angle) * speed;
+    if (!isWall(nx, player.y, map)) { player.x = nx; moved = true; }
+    if (!isWall(player.x, ny, map)) { player.y = ny; moved = true; }
+  }
+  if (keys['KeyS'] || keys['ArrowDown']) {
+    const nx = player.x - Math.cos(player.angle) * speed;
+    const ny = player.y - Math.sin(player.angle) * speed;
+    if (!isWall(nx, player.y, map)) { player.x = nx; moved = true; }
+    if (!isWall(player.x, ny, map)) { player.y = ny; moved = true; }
+  }
+  if (keys['KeyA']) {
+    const nx = player.x + Math.cos(player.angle - Math.PI/2) * speed;
+    const ny = player.y + Math.sin(player.angle - Math.PI/2) * speed;
+    if (!isWall(nx, player.y, map)) { player.x = nx; moved = true; }
+    if (!isWall(player.x, ny, map)) { player.y = ny; moved = true; }
+  }
+  if (keys['KeyD']) {
+    const nx = player.x + Math.cos(player.angle + Math.PI/2) * speed;
+    const ny = player.y + Math.sin(player.angle + Math.PI/2) * speed;
+    if (!isWall(nx, player.y, map)) { player.x = nx; moved = true; }
+    if (!isWall(player.x, ny, map)) { player.y = ny; moved = true; }
+  }
+  // Arrow key turning (fallback if no mouse lock)
+  if (keys['ArrowLeft'])  player.angle -= player.rotSpeed * dt;
+  if (keys['ArrowRight']) player.angle += player.rotSpeed * dt;
+
+  // Bob
+  if (moved) { player.bobTimer += dt * 8; }
+  bobOffset = moved ? Math.sin(player.bobTimer) * 6 : bobOffset * 0.85;
+
+  // Shoot cooldown
+  if (player.shootTimer > 0) player.shootTimer -= dt;
+  shootAnim = Math.max(0, shootAnim - dt * 5);
+
+  // Reload timer
+  if (player.reloading) {
+    player.reloadTimer -= dt;
+    if (player.reloadTimer <= 0) finishReload();
+  }
+}
+
+// ─────────────────────────────────────────────
+//  RAYCASTER
+// ─────────────────────────────────────────────
+function castRays() {
+  const lvl  = LEVELS[currentLevel];
+  const map  = lvl.map;
+  const W    = canvas.width;
+  const H    = canvas.height;
+  const half = H / 2;
+
+  // Sky/ceiling
+  const skyGrad = ctx.createLinearGradient(0, 0, 0, half);
+  skyGrad.addColorStop(0,   lvl.ceilColor);
+  skyGrad.addColorStop(0.6, adjustColor(lvl.ceilColor, 20));
+  skyGrad.addColorStop(1,   adjustColor(lvl.ceilColor, 35));
+  ctx.fillStyle = skyGrad;
+  ctx.fillRect(0, 0, W, half);
+
+  // Ground
+  const gndGrad = ctx.createLinearGradient(0, half, 0, H);
+  gndGrad.addColorStop(0, adjustColor(lvl.floorColor, 25));
+  gndGrad.addColorStop(1, lvl.floorColor);
+  ctx.fillStyle = gndGrad;
+  ctx.fillRect(0, half, W, half);
+
+  // Rays
+  const numRays  = W;
+  const zBuffer  = new Float32Array(numRays);
+
+  for (let col = 0; col < numRays; col++) {
+    const rayAngle = player.angle - HALF_FOV + (col / numRays) * FOV;
+    const { dist, side, wallType } = castSingleRay(player.x, player.y, rayAngle, map);
+    zBuffer[col] = dist;
+
+    const lineH = Math.min(H * 2, (H / dist));
+    const drawStart = Math.floor(half - lineH / 2);
+    const drawEnd   = Math.floor(half + lineH / 2);
+
+    // Wall color
+    let baseColor = wallType === 2
+      ? (side === 0 ? '#6b4a20' : '#5a3c18')
+      : (side === 0 ? '#8a7454' : '#6e5c44');
+
+    // Fog
+    const fogFactor = Math.min(1, dist / 14);
+    const fogRgb    = hexToRgb(lvl.fogColor);
+    const wallRgb   = hexToRgb(baseColor);
+    const r = Math.round(wallRgb.r + (fogRgb.r - wallRgb.r) * fogFactor);
+    const g = Math.round(wallRgb.g + (fogRgb.g - wallRgb.g) * fogFactor);
+    const b = Math.round(wallRgb.b + (fogRgb.b - wallRgb.b) * fogFactor);
+
+    ctx.fillStyle = `rgb(${r},${g},${b})`;
+    ctx.fillRect(col, drawStart, 1, lineH);
+  }
+
+  // Sprites (enemies)
+  drawEnemySprites(zBuffer, map);
+}
+
+function castSingleRay(px, py, angle, map) {
+  const cosA = Math.cos(angle);
+  const sinA = Math.sin(angle);
+
+  // DDA algorithm
+  const mapX0 = Math.floor(px);
+  const mapY0 = Math.floor(py);
+
+  const deltaDistX = cosA === 0 ? 1e30 : Math.abs(1 / cosA);
+  const deltaDistY = sinA === 0 ? 1e30 : Math.abs(1 / sinA);
+
+  let stepX, stepY, sideDistX, sideDistY;
+  if (cosA < 0) { stepX = -1; sideDistX = (px - mapX0) * deltaDistX; }
+  else          { stepX =  1; sideDistX = (mapX0 + 1 - px) * deltaDistX; }
+  if (sinA < 0) { stepY = -1; sideDistY = (py - mapY0) * deltaDistY; }
+  else          { stepY =  1; sideDistY = (mapY0 + 1 - py) * deltaDistY; }
+
+  let mx = mapX0, my = mapY0;
+  let side = 0;
+  let wallType = 1;
+  let dist = 0;
+
+  for (let depth = 0; depth < MAX_DEPTH * 10; depth++) {
+    if (sideDistX < sideDistY) { sideDistX += deltaDistX; mx += stepX; side = 0; }
+    else                        { sideDistY += deltaDistY; my += stepY; side = 1; }
+
+    if (my < 0 || my >= map.length || mx < 0 || mx >= map[0].length) {
+      dist = MAX_DEPTH; wallType = 1; break;
+    }
+    const cell = map[my][mx];
+    if (cell === 1 || cell === 2) {
+      wallType = cell;
+      dist = side === 0
+        ? (mx - px + (1 - stepX) / 2) / cosA
+        : (my - py + (1 - stepY) / 2) / sinA;
+      break;
+    }
+  }
+
+  return { dist: Math.max(0.1, dist), side, wallType };
+}
+
+// ─────────────────────────────────────────────
+//  ENEMY SPRITE RENDERING
+// ─────────────────────────────────────────────
+function drawEnemySprites(zBuffer, map) {
+  const W    = canvas.width;
+  const H    = canvas.height;
+  const half = H / 2;
+  const lvl  = LEVELS[currentLevel];
+
+  // Sort by distance (farthest first)
+  const sorted = enemies
+    .filter(e => e.alive)
+    .map(e => {
+      const dx = e.x - player.x;
+      const dy = e.y - player.y;
+      return { e, dist: dx*dx + dy*dy };
+    })
+    .sort((a, b) => b.dist - a.dist);
+
+  for (const { e, dist: dist2 } of sorted) {
+    const dist = Math.sqrt(dist2);
+    if (dist < 0.5) continue;
+
+    const dx = e.x - player.x;
+    const dy = e.y - player.y;
+    const sprAngle = Math.atan2(dy, dx) - player.angle;
+
+    // Normalise angle to [-π, π]
+    let sa = sprAngle;
+    while (sa >  Math.PI) sa -= 2*Math.PI;
+    while (sa < -Math.PI) sa += 2*Math.PI;
+
+    if (Math.abs(sa) > Math.PI * 0.6) continue; // behind player
+
+    // Screen X position
+    const screenX = Math.floor((0.5 + sa / FOV) * W);
+    const sprH    = Math.abs(Math.floor(H / dist));
+    const sprW    = Math.abs(Math.floor(H / dist * 0.6));
+    const drawY   = Math.floor(half - sprH / 2);
+    const drawX   = screenX - sprW / 2;
+
+    // Fog
+    const fogFactor = Math.min(1, dist / 14);
+    const fogRgb    = hexToRgb(lvl.fogColor);
+
+    // Draw enemy body (simple shape)
+    for (let sx = 0; sx < sprW; sx++) {
+      const col = drawX + sx;
+      if (col < 0 || col >= W) continue;
+      if (dist > zBuffer[col]) continue; // occluded
+
+      for (let sy = 0; sy < sprH; sy++) {
+        const row = drawY + sy;
+        if (row < 0 || row >= H) continue;
+
+        const tx = sx / sprW;
+        const ty = sy / sprH;
+
+        // Enemy shape: head + body silhouette
+        let color = null;
+
+        // Head (top 22% of sprite)
+        if (ty < 0.22) {
+          if (tx > 0.2 && tx < 0.8 && ty > 0.03) {
+            // Helmet
+            color = e.type === 'boss'
+              ? { r: 100, g: 50, b: 20 }
+              : { r: 60,  g: 55, b: 40  };
+            if (ty < 0.12) color = e.type === 'boss'
+              ? { r: 80, g: 40, b: 10 }
+              : { r: 45, g: 42, b: 30 };
+          }
+        }
+        // Torso (22%–65%)
+        else if (ty < 0.65) {
+          if (tx > 0.15 && tx < 0.85) {
+            color = e.type === 'boss'
+              ? { r: 90, g: 40, b: 15 }
+              : { r: 55, g: 52, b: 38 };
+            // Belt
+            if (ty > 0.52 && ty < 0.56) color = { r: 40, g: 35, b: 20 };
+          }
+        }
+        // Legs (65%–100%)
+        else {
+          if ((tx > 0.15 && tx < 0.45) || (tx > 0.55 && tx < 0.85)) {
+            color = e.type === 'boss'
+              ? { r: 70, g: 30, b: 10 }
+              : { r: 45, g: 42, b: 28 };
+          }
+        }
+
+        if (!color) continue;
+
+        // Apply fog
+        const r = Math.round(color.r + (fogRgb.r - color.r) * fogFactor);
+        const g = Math.round(color.g + (fogRgb.g - color.g) * fogFactor);
+        const b = Math.round(color.b + (fogRgb.b - color.b) * fogFactor);
+
+        ctx.fillStyle = `rgb(${r},${g},${b})`;
+        ctx.fillRect(col, row, 1, 1);
+      }
+    }
+
+    // Health bar (if close)
+    if (dist < 8) {
+      const barW  = Math.max(20, sprW * 0.8);
+      const barX  = screenX - barW / 2;
+      const barY  = drawY - 8;
+      const hp    = e.health / e.maxHealth;
+      ctx.fillStyle = 'rgba(0,0,0,0.6)';
+      ctx.fillRect(barX, barY, barW, 4);
+      ctx.fillStyle = `rgb(${Math.round(200*(1-hp))},${Math.round(160*hp)},30)`;
+      ctx.fillRect(barX, barY, Math.round(barW * hp), 4);
+    }
+  }
+}
+
+// ─────────────────────────────────────────────
+//  LEVEL COMPLETE / DEATH / VICTORY
+// ─────────────────────────────────────────────
+function checkLevelComplete() {
+  const alive = enemies.filter(e => e.alive).length;
+  updateHUD();
+  if (alive === 0) {
+    setTimeout(() => {
+      currentLevel++;
+      if (currentLevel >= LEVELS.length) {
+        state = 'victory';
+        document.exitPointerLock();
+        document.getElementById('hud').classList.add('hidden');
+        showScreen('victoryScreen');
+        if (animFrame) { cancelAnimationFrame(animFrame); animFrame = null; }
+      } else {
+        state = 'levelscreen';
+        showLevelScreen(currentLevel);
+      }
+    }, 800);
+  }
+}
+
+function playerDied() {
+  state = 'dead';
+  playDie();
+  document.exitPointerLock();
+  document.getElementById('hud').classList.add('hidden');
+  showScreen('deathScreen');
+  if (animFrame) { cancelAnimationFrame(animFrame); animFrame = null; }
+}
+
+// ─────────────────────────────────────────────
+//  WEAPON DRAW
+// ─────────────────────────────────────────────
+function drawWeapon() {
+  const rifle = document.getElementById('riflesvg') || document.getElementById('riflesvg');
+  const sprite = document.getElementById('weaponSprite');
+  const recoilY = shootAnim * 30;
+  const bobY    = bobOffset;
+  sprite.style.transform = `translateY(${recoilY + bobY}px)`;
+}
+
+// ─────────────────────────────────────────────
+//  MUZZLE FLASH
+// ─────────────────────────────────────────────
+function drawMuzzleFlash() {
+  if (shootAnim < 0.6) return;
+  const cx = canvas.width  * 0.55;
+  const cy = canvas.height * 0.65;
+  const r  = shootAnim * 40;
+  const grad = ctx.createRadialGradient(cx, cy, 0, cx, cy, r);
+  grad.addColorStop(0,   `rgba(255,220,80,${shootAnim * 0.9})`);
+  grad.addColorStop(0.4, `rgba(255,120,20,${shootAnim * 0.6})`);
+  grad.addColorStop(1,   'rgba(255,80,0,0)');
+  ctx.fillStyle = grad;
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI*2);
+  ctx.fill();
+}
+
+// ─────────────────────────────────────────────
+//  VIGNETTE & ATMOSPHERE
+// ─────────────────────────────────────────────
+function drawVignette() {
+  const W = canvas.width, H = canvas.height;
+  const grad = ctx.createRadialGradient(W/2, H/2, H*0.2, W/2, H/2, H*0.9);
+  grad.addColorStop(0, 'rgba(0,0,0,0)');
+  grad.addColorStop(1, 'rgba(0,0,0,0.65)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, W, H);
+}
+
+function drawDamageOverlay() {
+  if (player.health < 30) {
+    const alpha = (30 - player.health) / 30 * 0.3;
+    ctx.fillStyle = `rgba(150,0,0,${alpha + Math.sin(Date.now()*0.003)*0.05})`;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+  }
+}
+
+// ─────────────────────────────────────────────
+//  MINIMAP (debug, small corner)
+// ─────────────────────────────────────────────
+function drawMinimap() {
+  const lvl  = LEVELS[currentLevel];
+  const map  = lvl.map;
+  const rows = map.length;
+  const cols = map[0].length;
+  const ts   = 5;
+  const ox   = 10, oy = 40;
+
+  ctx.globalAlpha = 0.5;
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      ctx.fillStyle = map[r][c] === 1 ? '#8a7050'
+                    : map[r][c] === 2 ? '#6a5030' : '#1a140a';
+      ctx.fillRect(ox + c*ts, oy + r*ts, ts-1, ts-1);
+    }
+  }
+  // Player dot
+  ctx.fillStyle = '#c8f060';
+  ctx.fillRect(ox + player.x*ts - 2, oy + player.y*ts - 2, 4, 4);
+  // Enemy dots
+  for (const en of enemies) {
+    if (!en.alive) continue;
+    ctx.fillStyle = en.type === 'boss' ? '#ff4040' : '#e06020';
+    ctx.fillRect(ox + en.x*ts - 1, oy + en.y*ts - 1, 3, 3);
+  }
+  ctx.globalAlpha = 1;
+}
+
+// ─────────────────────────────────────────────
+//  COLOR UTILS
+// ─────────────────────────────────────────────
+const _rgbCache = {};
+function hexToRgb(hex) {
+  if (_rgbCache[hex]) return _rgbCache[hex];
+  const r = parseInt(hex.slice(1,3),16);
+  const g = parseInt(hex.slice(3,5),16);
+  const b = parseInt(hex.slice(5,7),16);
+  _rgbCache[hex] = { r, g, b };
+  return _rgbCache[hex];
+}
+
+function adjustColor(hex, amount) {
+  const { r, g, b } = hexToRgb(hex);
+  const clamp = v => Math.max(0, Math.min(255, v));
+  return `rgb(${clamp(r+amount)},${clamp(g+amount)},${clamp(b+amount)})`;
+}
+
+// ─────────────────────────────────────────────
+//  MAIN GAME LOOP
+// ─────────────────────────────────────────────
+function gameLoop(timestamp) {
+  if (state !== 'playing') return;
+
+  const dt = Math.min(0.05, (timestamp - lastTime) / 1000);
+  lastTime = timestamp;
+
+  updatePlayer(dt);
+  updateEnemies(dt);
+  castRays();
+  drawMuzzleFlash();
+  drawVignette();
+  drawDamageOverlay();
+  drawMinimap();
+  drawWeapon();
+
+  animFrame = requestAnimationFrame(gameLoop);
+}
+
+// ─────────────────────────────────────────────
+//  BOOT
+// ─────────────────────────────────────────────
+showMenu();
+drawStatic();
+</script>
+</body>
+</html>
